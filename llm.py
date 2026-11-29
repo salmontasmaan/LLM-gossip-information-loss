@@ -52,6 +52,7 @@ class OllamaLLM:
             options={"temperature": config.TEMPERATURE,   # sampling randomness
                      "seed": seed,                        # makes sampling reproducible
                      "num_predict": config.MAX_NEW_TOKENS},
+            keep_alive=config.KEEP_ALIVE,                 # keep the model in memory between calls (no reloading)
         )
         text = resp["message"]["content"].strip()
         self.cache.set(key, text)
@@ -68,7 +69,8 @@ class OllamaLLM:
             else:
                 out[i] = hit
         if missing:                           # second pass: one batched call for the rest
-            resp = self.client.embed(model=config.EMBED_MODEL, input=[texts[i] for i in missing])
+            resp = self.client.embed(model=config.EMBED_MODEL, input=[texts[i] for i in missing],
+                                     keep_alive=config.KEEP_ALIVE)
             for i, vec in zip(missing, resp["embeddings"]):
                 self.cache.set(_key("emb", config.EMBED_MODEL, texts[i]), vec)
                 out[i] = vec

@@ -26,12 +26,21 @@ SEED_URLS = [                                 # GOV.UK pages that are number/dat
     "https://www.gov.uk/marriage-allowance",
     "https://www.gov.uk/benefit-cap",
     "https://www.gov.uk/inheritance-tax",
+    "https://www.gov.uk/carers-allowance",
+    "https://www.gov.uk/pip/how-much-you-get",
+    "https://www.gov.uk/attendance-allowance/how-much-you-get",
+    "https://www.gov.uk/pension-credit/what-youll-get",
+    "https://www.gov.uk/employment-allowance",
+    "https://www.gov.uk/corporation-tax-rates",
+    "https://www.gov.uk/national-insurance-rates-letters",
+    "https://www.gov.uk/statutory-redundancy-pay",
 ]
-USER_AGENT = "academic-gossip-llm-study/0.1 (contact: you@university.ac.uk)"  # be identifiable + polite
+USER_AGENT = "academic-gossip-llm-study/0.1 (contact: christian.tasmaan@binus.ac.id)"  # be identifiable + polite
 REQUEST_DELAY_S = 1.5                         # pause between requests so we don't hammer the site
 MAX_DOC_WORDS = 350                           # truncate docs so one note fits a small model's context
 MIN_SENTENCES = 12                            # need enough sentences to split across agents
 MIN_ANCHORS = 6                               # need enough numbers/dates/acronyms to measure loss
+MIN_PAGES = 9                                 # fewest pages for the Holm-corrected Wilcoxon tests to be able to reject (see hypothesis_tests.py)
 
 # ------------------------------------------------------------------ ollama
 OLLAMA_HOST = "http://localhost:11434"        # default Ollama server address
@@ -39,6 +48,7 @@ CHAT_MODEL = "llama3.2:3b"                    # any model you've `ollama pull`ed
 EMBED_MODEL = "nomic-embed-text"              # embedding model for semantic metrics
 TEMPERATURE = 0.3                             # low-but-nonzero: realistic yet fairly stable
 MAX_NEW_TOKENS = 700                          # cap on generated tokens per call
+KEEP_ALIVE = "60m"
 
 # ------------------------------------------------------------------- gossip
 N_AGENTS = 5                                  # number of nodes in the network
@@ -48,16 +58,22 @@ MAX_NOTE_WORDS = 400                          # word budget stated in merge prom
 RULES = ["lww", "llm_naive", "llm_anchor", "llm_repair", "claim_union"]  # reconciliation rules to compare
 COVERAGE_THRESHOLD = 0.80                     # cosine >= this => a source sentence counts as "covered"
 
-# ------------------------------------------------------ gossip protocol (fixed)
-# One protocol is used throughout (see gossip.py): push-pull exchange on a fully connected network,
-# each agent contacting one random peer per round. Only the merge rule (RULES above) varies.
+# ------------------------------------------------------ gossip protocol types
+# Three protocol types = three ways of exchanging notes when agent i contacts peer j (see gossip.py):
+#   push_pull : both agents reconcile once and both adopt the merged note   (baseline)
+#   push      : only the contacted peer j merges i's note
+#   pull      : only the initiator i merges j's note
+# All three run on a fully connected network with each agent contacting ONE random peer per round,
+# so they make the same number of merges (model calls) per run.
+PROTOCOLS = ["push_pull", "push", "pull"]
+BASELINE_PROTOCOL = "push_pull"
 
 # ------------------------------------------------------- hypothesis testing
 EPSILON = 0.10                 # tolerable loss: up to 10% of the source's verifiable details may be lost
 ALPHA = 0.05                   # significance level (Holm-adjusted where several tests are run together)
 
 # ------------------------------------------------------ sentence-correctness check
-JUDGE_MODEL = CHAT_MODEL    # fact-checking model
+JUDGE_MODEL = CHAT_MODEL    # fact-checking model; ideally larger than / different from CHAT_MODEL (`ollama pull` it first)
 JUDGE_NOTES_PER_RULE = 6       # notes sampled per merge rule (6 x 5 rules = 30 notes)
 
 

@@ -1,9 +1,13 @@
 """scrape.py - download GOV.UK pages with requests + BeautifulSoup and turn them into clean
-sentence lists. Run once:  python scrape.py
+sentence lists.
+Usage:  python scrape.py            keep pages already in data/docs.json, download only URLs not saved yet
+        python scrape.py --refresh  re-download everything (ids are renumbered, so start a fresh results file)
 GOV.UK content is published under the Open Government Licence v3.0."""
+import argparse
 import json
 import re
 import time
+from datetime import date
 
 import requests
 from bs4 import BeautifulSoup
@@ -56,10 +60,24 @@ def extract_doc(html: str, url: str):
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--refresh", action="store_true", help="re-download every page and renumber the ids")
+    args = ap.parse_args()
+
+    # pages already saved stay exactly as they are: same ids, same text, so earlier results remain valid
+    docs = []
+    if config.DOCS_PATH.exists() and not args.refresh:
+        docs = json.loads(config.DOCS_PATH.read_text(encoding="utf-8"))
+    have = {d["url"] for d in docs}
+    next_id = max((int(d["id"][3:]) for d in docs), default=-1) + 1   # 'doc07' -> 7, so new ids continue from 8
+
     session = requests.Session()
     session.headers["User-Agent"] = config.USER_AGENT   # identify ourselves
-    docs = []
+    added = 0
     for url in config.SEED_URLS:
+        if url in have:
+            print(f"KEEP {url}: already saved")
+            continue
         try:
             r = session.get(url, timeout=20)
             r.raise_for_status()              # raise on 404/500 so we can skip bad URLs
@@ -70,12 +88,18 @@ def main():
         if doc is None:
             print(f"SKIP {url}: too short / too few numbers")
         else:
-            doc["id"] = f"doc{len(docs):02d}"
+            doc["id"] = f"doc{next_id:02d}"
+            doc["retrieved"] = date.today().isoformat()      # for the licence/attribution statement
+            next_id += 1
+            added += 1
             docs.append(doc)
-            print(f"OK   {url}: {len(doc['sentences'])} sentences")
+            print(f"OK   {url}: {len(doc['sentences'])} sentences (new, {doc['id']})")
         time.sleep(config.REQUEST_DELAY_S)    # be polite between requests
     config.DOCS_PATH.write_text(json.dumps(docs, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"Saved {len(docs)} documents to {config.DOCS_PATH}")
+    print(f"Saved {len(docs)} documents to {config.DOCS_PATH} ({added} new)")
+    if len(docs) < config.MIN_PAGES:
+        print(f"WARNING: {len(docs)} pages is below the {config.MIN_PAGES} needed for the hypothesis tests to be able to "
+              f"reject after Holm correction. Uncomment backup URLs in config.py or add more, then run again.")
 
 
 if __name__ == "__main__":

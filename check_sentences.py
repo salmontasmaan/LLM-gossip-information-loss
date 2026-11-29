@@ -72,7 +72,9 @@ class OllamaJudge:
 
 def select_notes(notes: pd.DataFrame, per_rule: int, seed: int) -> pd.DataFrame:
     """Random sample of runs per rule; one note (agent 0) per run. Agents converge on similar notes anyway."""
-    notes = notes.drop_duplicates(["doc_id", "rule", "seed", "agent"], keep="last")   # a crashed run may have been logged twice
+    if "protocol" not in notes.columns:           # notes from the single-protocol version = baseline runs
+        notes["protocol"] = config.BASELINE_PROTOCOL
+    notes = notes.drop_duplicates(["doc_id", "protocol", "rule", "seed", "agent"], keep="last")   # a crashed run may have been logged twice
     runs = notes[notes.agent == 0]
     rng = random.Random(seed)
     parts = []
@@ -92,18 +94,20 @@ def check_notes(selected: pd.DataFrame, docs_by_id: dict, judge) -> pd.DataFrame
         for sentence in split_sentences(n.note):
             invented = sorted(extract_anchors(sentence) - src_anchors)    # numbers/months/acronyms not in the source
             label, reason = judge.judge(source, sentence)
-            rows.append({"doc_id": n.doc_id, "rule": n.rule, "seed": n.seed, "agent": n.agent,
+            rows.append({"doc_id": n.doc_id, "protocol": n.protocol, "rule": n.rule, "seed": n.seed, "agent": n.agent,
                          "sentence": sentence, "verdict": label, "invented_anchors": ";".join(invented),
                          "fully_correct": label == "SUPPORTED" and not invented, "reason": reason})
     return pd.DataFrame(rows)
 
 
-def summarise(df: pd.DataFrame) -> pd.DataFrame:
-    """Pooled shares per rule. Percentages are of all checked sentences for that rule."""
+def summarise(df: pd.DataFrame, by: str = "rule") -> pd.DataFrame:
+    """Pooled shares per rule (or per protocol type). Percentages are of all checked sentences in the group."""
+    order = [r for r in config.RULES if r in set(df.rule)] if by == "rule" else \
+            [p for p in config.PROTOCOLS if p in set(df.protocol)]
     out = []
-    for rule in [r for r in config.RULES if r in set(df.rule)]:
-        g = df[df.rule == rule]
-        row = {"rule": rule, "notes": g.groupby(["doc_id", "seed"]).ngroups, "sentences": len(g)}
+    for key in order:
+        g = df[df[by] == key]
+        row = {by: key, "notes": g.groupby(["doc_id", "protocol", "rule", "seed"]).ngroups, "sentences": len(g)}
         for lab in LABELS + ["UNPARSED"]:
             row[lab.lower() + "_%"] = round(100 * (g.verdict == lab).mean(), 1)
         row["invented_anchor_%"] = round(100 * (g.invented_anchors != "").mean(), 1)
@@ -138,6 +142,10 @@ def main():
     summary.to_csv(config.RESULTS_DIR / "sentence_check_summary.csv", index=False)
     print("\nSentence-level correctness (share of checked sentences, per rule):\n")
     print(summary.to_string(index=False))
+    by_protocol = summarise(df, by="protocol")
+    by_protocol.to_csv(config.RESULTS_DIR / "sentence_check_summary_by_protocol.csv", index=False)
+    print("\nSame, per protocol type:\n")
+    print(by_protocol.to_string(index=False))
     print(f"\nPer-sentence verdicts saved to {out_csv}")
     print("Read the CONTRADICTED / UNSUPPORTED rows yourself: the judge is a model and can be wrong.")
 
