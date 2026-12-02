@@ -1,0 +1,6 @@
+rule,notes,sentences,supported_%,contradicted_%,unsupported_%,unparsed_%,invented_anchor_%,fully_correct_%
+lww,6,29,79.3,0.0,20.7,0.0,0.0,79.3
+llm_naive,6,105,67.6,0.0,32.4,0.0,13.3,66.7
+llm_anchor,6,95,92.6,0.0,6.3,1.1,6.3,92.6
+llm_repair,6,105,80.0,0.0,19.0,1.0,5.7,80.0
+claim_union,6,150,88.7,0.0,11.3,0.0,0.0,88.7

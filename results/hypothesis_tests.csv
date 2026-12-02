@@ -1,0 +1,30 @@
+test,protocol,rule,eps,n,n_used,median,ci_lo,ci_hi,W,p,min_p,note,p_holm,decision,chi2,mean_ranks,medians,best
+RQ1,push_pull,lww,0.1,10,10.0,0.8348214285714286,0.7222222222222223,0.9444444444444445,55.0,0.0009765625,0.0009765625,,0.0146484375,reject H0,,,,
+RQ1,push_pull,llm_naive,0.1,10,10.0,0.15277777777777776,0.06071428571428572,0.29524410774410775,40.0,0.1162109375,0.0009765625,,1.0,fail to reject H0,,,,
+RQ1,push_pull,llm_anchor,0.1,10,10.0,0.15476190476190474,0.0,0.3298611111111111,37.0,0.1845703125,0.0009765625,,1.0,fail to reject H0,,,,
+RQ1,push_pull,llm_repair,0.1,10,10.0,0.0,0.0,0.0,0.0,1.0,0.0009765625,,1.0,fail to reject H0,,,,
+RQ1,push_pull,claim_union,0.1,10,10.0,0.0,0.0,0.034090909090909116,2.0,0.998046875,0.0009765625,,1.0,fail to reject H0,,,,
+RQ1,push,lww,0.1,10,10.0,0.8452380952380953,0.7222222222222222,0.90625,55.0,0.0009765625,0.0009765625,,0.0146484375,reject H0,,,,
+RQ1,push,llm_naive,0.1,10,10.0,0.06696428571428573,0.0,0.33333333333333337,34.0,0.2666015625,0.0009765625,,1.0,fail to reject H0,,,,
+RQ1,push,llm_anchor,0.1,10,10.0,0.0,0.0,0.08333333333333331,12.0,0.966796875,0.0009765625,,1.0,fail to reject H0,,,,
+RQ1,push,llm_repair,0.1,10,10.0,0.0,0.0,0.0,0.0,1.0,0.0009765625,,1.0,fail to reject H0,,,,
+RQ1,push,claim_union,0.1,10,10.0,0.0,0.0,0.034090909090909116,2.0,0.998046875,0.0009765625,,1.0,fail to reject H0,,,,
+RQ1,pull,lww,0.1,10,10.0,0.8348214285714286,0.7222222222222223,0.9444444444444445,55.0,0.0009765625,0.0009765625,,0.0146484375,reject H0,,,,
+RQ1,pull,llm_naive,0.1,10,10.0,0.09642857142857145,0.0,0.2642045454545454,35.0,0.240234375,0.0009765625,,1.0,fail to reject H0,,,,
+RQ1,pull,llm_anchor,0.1,10,10.0,0.035714285714285726,0.0,0.11553030303030301,10.0,0.96875,0.0009765625,,1.0,fail to reject H0,,,,
+RQ1,pull,llm_repair,0.1,10,10.0,0.0,0.0,0.0,0.0,1.0,0.0009765625,,1.0,fail to reject H0,,,,
+RQ1,pull,claim_union,0.1,10,10.0,0.0,0.0,0.034090909090909116,2.0,0.998046875,0.0009765625,,1.0,fail to reject H0,,,,
+RQ2,push_pull,llm_anchor,,10,10.0,0.06696428571428573,-0.08847402597402595,0.10648148148148148,33.5,0.287109375,0.0009765625,,0.287109375,fail to reject H0,,,,
+RQ2,push_pull,llm_repair,,10,9.0,0.15277777777777776,0.06071428571428572,0.29524410774410775,45.0,0.001953125,0.001953125,1 page(s) tied with the tested value and were dropped,0.017578125,reject H0,,,,
+RQ2,push_pull,claim_union,,10,9.0,0.12689393939393936,0.03125,0.27314814814814814,42.0,0.009765625,0.001953125,1 page(s) tied with the tested value and were dropped,0.078125,fail to reject H0,,,,
+RQ2,push,llm_anchor,,10,6.0,0.0625,0.0,0.16071428571428575,21.0,0.015625,0.015625,4 page(s) tied with the tested value and were dropped,0.109375,fail to reject H0,,,,
+RQ2,push,llm_repair,,10,6.0,0.06696428571428573,0.0,0.33333333333333337,21.0,0.015625,0.015625,4 page(s) tied with the tested value and were dropped,0.109375,fail to reject H0,,,,
+RQ2,push,claim_union,,10,8.0,0.06696428571428573,-0.013888888888888895,0.2760416666666667,31.0,0.0390625,0.00390625,2 page(s) tied with the tested value and were dropped,0.109375,fail to reject H0,,,,
+RQ2,pull,llm_anchor,,10,6.0,0.05909090909090908,0.0,0.15625,21.0,0.015625,0.015625,4 page(s) tied with the tested value and were dropped,0.109375,fail to reject H0,,,,
+RQ2,pull,llm_repair,,10,6.0,0.09642857142857145,0.0,0.2642045454545454,21.0,0.015625,0.015625,4 page(s) tied with the tested value and were dropped,0.109375,fail to reject H0,,,,
+RQ2,pull,claim_union,,10,7.0,0.025000000000000022,0.0,0.25,26.0,0.0234375,0.0078125,3 page(s) tied with the tested value and were dropped,0.109375,fail to reject H0,,,,
+RQ3 omnibus,,lww,,10,,,,,,0.5134171190325874,,,1.0,fail to reject H0,1.3333333333333524,"push_pull=1.90, push=2.20, pull=1.90","push_pull=0.835, push=0.845, pull=0.835",push_pull
+RQ3 omnibus,,llm_naive,,10,,,,,,0.5392116795007154,,,1.0,fail to reject H0,1.2352941176470722,"push_pull=2.20, push=2.05, pull=1.75","push_pull=0.153, push=0.067, pull=0.096",pull
+RQ3 omnibus,,llm_anchor,,10,,,,,,0.017536370142342654,,,0.05260911042702796,fail to reject H0,8.086956521739141,"push_pull=2.55, push=1.65, pull=1.80","push_pull=0.155, push=0.000, pull=0.036",push
+RQ3 omnibus,,llm_repair,,10,,,,,,,,identical loss under every protocol type; test undefined,,n/a,,"push_pull=2.00, push=2.00, pull=2.00","push_pull=0.000, push=0.000, pull=0.000",push_pull
+RQ3 omnibus,,claim_union,,10,,,,,,,,identical loss under every protocol type; test undefined,,n/a,,"push_pull=2.00, push=2.00, pull=2.00","push_pull=0.000, push=0.000, pull=0.000",push_pull
