@@ -17,6 +17,19 @@ RQ3  for EACH rule, which protocol type loses least:
          if significant: pairwise two-sided Wilcoxon between protocol types (Holm across the pairs);
          best = lowest mean rank / median loss, 'clearly best' only if significantly lower than every other type.
 
+Effect sizes (descriptive, no extra tests):
+     RQ2  matched-pairs rank-biserial correlation r of the paired differences (+1 = rule better on every non-tied page)
+     RQ3  Kendall's W = chi2 / (n (k - 1)) from the Friedman test (0 = no agreement between pages, 1 = full agreement)
+
+EXPLORATORY tests (not pre-specified; reported separately and labelled 'exploratory' in the CSV):
+RQ1x one-sample, one-sided Wilcoxon in the other direction, on every (rule, protocol) combination:
+         H0: median L >= EPSILON   vs  H1: median L < EPSILON            (Holm across all combinations)
+         A non-rejection in RQ1 does not show that loss is small; this test asks whether it is significantly below EPSILON.
+RQ2x paired, one-sided Wilcoxon on the PROTOCOL-AVERAGED difference per page, mean over protocol types of
+         (L_naive - L_rule); averaging removes most exact ties at zero   (Holm across the candidate rules)
+RQ3x pairwise two-sided Wilcoxon between protocol types for rules whose Friedman test is defined but NOT significant
+         (Holm across the pairs of that rule); shows where the non-significant differences lie.
+
 Usage:  python hypothesis_tests.py [--csv path] [--round N]"""
 import argparse
 import itertools
@@ -77,6 +90,24 @@ def signed_rank(x, mu: float, alternative: str) -> dict:
     return out
 
 
+def rank_biserial(diff) -> float:
+    """Matched-pairs rank-biserial correlation of paired differences (zeros dropped, as in the Wilcoxon test).
+    +1 = every non-tied difference is positive, -1 = every one is negative, 0 = balanced."""
+    d = np.asarray(diff, dtype=float)
+    d = d[d != 0]
+    if len(d) == 0:
+        return np.nan
+    r = rankdata(np.abs(d))
+    return float((r[d > 0].sum() - r[d < 0].sum()) / r.sum())
+
+
+def page_counts(diff) -> dict:
+    """How many pages a candidate rule did better / tied / worse on (diff = L_naive - L_rule)."""
+    d = np.asarray(diff, dtype=float)
+    return {"n_better": int((d > 0).sum()), "n_tied": int((d == 0).sum()), "n_worse": int((d < 0).sum()),
+            "mean": float(d.mean()) if len(d) else np.nan}
+
+
 def verdict(p: float, reject_text: str, keep_text: str) -> str:
     if np.isnan(p):
         return "n/a"
@@ -126,7 +157,7 @@ def friedman_across_protocols(mat: pd.DataFrame) -> dict:
     vals = mat.to_numpy()
     protos = [c[0] for c in mat.columns]
     ranks = np.apply_along_axis(rankdata, 1, vals)         # per page: rank 1 = lowest loss; ties share the average rank
-    out = {"n": len(mat), "chi2": np.nan, "p": np.nan, "note": "",
+    out = {"n": len(mat), "chi2": np.nan, "p": np.nan, "kendall_w": np.nan, "note": "",
            "mean_ranks": {p: float(ranks[:, i].mean()) for i, p in enumerate(protos)},
            "medians": {p: float(np.median(vals[:, i])) for i, p in enumerate(protos)}}
     if vals.shape[1] < 3:                                  # SciPy's Friedman test needs at least 3 groups
@@ -139,7 +170,27 @@ def friedman_across_protocols(mat: pd.DataFrame) -> dict:
         warnings.simplefilter("ignore")
         res = friedmanchisquare(*[vals[:, i] for i in range(vals.shape[1])])
     out["chi2"], out["p"] = float(res.statistic), float(res.pvalue)
+    out["kendall_w"] = out["chi2"] / (len(mat) * (vals.shape[1] - 1))   # effect size: chi2 / (n (k - 1))
     return out
+
+
+def pairwise(rows: list, rule: str, mat: pd.DataFrame, test: str):
+    """Two-sided Wilcoxon between every pair of protocol types for one rule, Holm across the pairs.
+    Each row also counts the pages on which a lost less than b (a<b) and more than b (a>b)."""
+    pairs = {}
+    for a, b in itertools.combinations([c[0] for c in mat.columns], 2):
+        d = (mat[(a, rule)] - mat[(b, rule)]).to_numpy()
+        pairs[(a, b)] = {**signed_rank(d, 0.0, "two-sided"), "n_a_lower": int((d < 0).sum()), "n_a_higher": int((d > 0).sum())}
+    padj = holm({k_: v["p"] for k_, v in pairs.items()})
+    warn_if_underpowered(pairs, f"{test} ({rule})")
+    for (a, b), r in pairs.items():
+        lower = a if r["median"] < 0 else b if r["median"] > 0 else "neither"
+        print(f"    {a} vs {b}: median diff (a-b)={r['median']:+.3f} pages a<b / a>b = {r['n_a_lower']}/{r['n_a_higher']} "
+              f"W={r['W']:.1f} p={r['p']:.4g} p_holm={padj[(a, b)]:.4g} -> "
+              f"{verdict(padj[(a, b)], 'differ (lower loss: ' + lower + ')', 'no significant difference')} {r['note']}")
+        rows.append({"test": test, "rule": rule, "protocol": a, "protocol_b": b, **r,
+                     "p_holm": padj[(a, b)], "decision": verdict(padj[(a, b)], "reject H0", "fail to reject H0")})
+    return pairs, padj
 
 
 def main():
@@ -168,15 +219,44 @@ def main():
     report(rows, "RQ1", res, adj, "median", "reject H0 (loss exceeds tolerance)", eps)
     warn_if_underpowered(res, "RQ1")
 
+    print(f"\n--- RQ1 exploratory (not pre-specified): is loss significantly BELOW the tolerable level? ---")
+    print(f"H0: median loss >= {eps}   |   H1: median loss < {eps}   (one-sample, one-sided Wilcoxon signed-rank, "
+          f"Holm-adjusted across {len(combos)} combinations)")
+    res = {(p, r): signed_rank(loss[(p, r)].dropna(), eps, "less") for p, r in combos}
+    for (p, r), v in res.items():                          # page-level description of each combination
+        x = loss[(p, r)].dropna()
+        v.update(mean=float(x.mean()), max=float(x.max()), n_above_eps=int((x > eps).sum()), n_zero=int((x == 0).sum()))
+    adj = holm({k: v["p"] for k, v in res.items()})
+    report(rows, "RQ1 exploratory (below eps)", res, adj, "median", "reject H0 (loss below tolerance)", eps)
+
     # ------------------------------------------------------------------ RQ2
     cand = [(p, r) for p in protocols for r in CANDIDATES if (p, r) in loss.columns and (p, NAIVE) in loss.columns]
     print("\n=== RQ2: does each rule reduce loss relative to the unguarded LLM merge, within each protocol type? ===")
     print("H0: median(L_naive - L_rule) <= 0   |   H1: median(L_naive - L_rule) > 0   "
           f"(paired, one-sided Wilcoxon signed-rank, Holm-adjusted across {len(cand)} combinations)")
-    res = {(p, r): signed_rank((loss[(p, NAIVE)] - loss[(p, r)]).dropna(), 0.0, "greater") for p, r in cand}
+    res = {}
+    for p, r in cand:
+        d = (loss[(p, NAIVE)] - loss[(p, r)]).dropna()
+        res[(p, r)] = {**signed_rank(d, 0.0, "greater"), "r_rb": rank_biserial(d), **page_counts(d)}
     adj = holm({k: v["p"] for k, v in res.items()})
     report(rows, "RQ2", res, adj, "median reduction", "reject H0 (reduces loss)")
+    for (p, r), v in res.items():
+        print(f"  {p:9s} {r:12s} effect size r={v['r_rb']:+.2f}  better/tied/worse pages = "
+              f"{v['n_better']}/{v['n_tied']}/{v['n_worse']}  mean reduction={v['mean']:+.3f}")
     warn_if_underpowered(res, "RQ2")
+
+    cands = [r for r in CANDIDATES if all((p, r) in loss.columns for p in protocols)]
+    print("\n--- RQ2 exploratory (not pre-specified): reduction averaged over the protocol types per page ---")
+    print("H0: median(mean over protocols of L_naive - L_rule) <= 0   |   H1: > 0   "
+          f"(paired, one-sided Wilcoxon signed-rank, Holm-adjusted across {len(cands)} rules)")
+    res = {}
+    for r in cands:
+        d = sum(loss[(p, NAIVE)] - loss[(p, r)] for p in protocols).dropna() / len(protocols)
+        res[("protocol-averaged", r)] = {**signed_rank(d, 0.0, "greater"), "r_rb": rank_biserial(d), **page_counts(d)}
+    adj = holm({k: v["p"] for k, v in res.items()})
+    report(rows, "RQ2 exploratory (protocol-averaged)", res, adj, "median reduction", "reject H0 (reduces loss)")
+    for (_, r), v in res.items():
+        print(f"  {r:12s} better/tied/worse pages = {v['n_better']}/{v['n_tied']}/{v['n_worse']}")
 
     # ------------------------------------------------------------------ RQ3
     print("\n=== RQ3: which gossip protocol type results in the least loss, for each rule? ===")
@@ -203,9 +283,9 @@ def main():
         sig = True                                         # with fewer than 3 protocol types there is no omnibus gate
         if k >= 3:
             sig = not np.isnan(omni_p[rule]) and omni_p[rule] < alpha
-            print(f"    Friedman chi2={st['chi2']:.2f} p={st['p']:.4g} p_holm={omni_p[rule]:.4g} -> "
+            print(f"    Friedman chi2={st['chi2']:.2f} p={st['p']:.4g} p_holm={omni_p[rule]:.4g} Kendall W={st['kendall_w']:.2f} -> "
                   f"{verdict(omni_p[rule], 'reject H0 (protocol type matters)', 'fail to reject H0')} {st['note']}")
-            rows.append({"test": "RQ3 omnibus", "rule": rule, "n": st["n"], "chi2": st["chi2"], "p": st["p"],
+            rows.append({"test": "RQ3 omnibus", "rule": rule, "n": st["n"], "chi2": st["chi2"], "kendall_w": st["kendall_w"], "p": st["p"],
                          "p_holm": omni_p[rule], "mean_ranks": ranks, "medians": meds, "best": best,
                          "decision": verdict(omni_p[rule], "reject H0", "fail to reject H0"), "note": st["note"]})
         else:
@@ -218,17 +298,11 @@ def main():
                 print(f"    no significant difference between protocol types; mean ranks tie between {', '.join(tied)}")
             else:
                 print(f"    no significant difference between protocol types; least loss by mean rank: {best} (descriptive only)")
+            if not st["note"] and k >= 3:                  # Friedman defined but not significant: exploratory pairwise
+                print("    exploratory pairwise comparisons (not pre-specified; Friedman not significant):")
+                pairwise(rows, rule, mat, "RQ3 exploratory pairwise")
             continue
-        pairs = {(a, b): signed_rank((mat[(a, rule)] - mat[(b, rule)]).to_numpy(), 0.0, "two-sided")
-                 for a, b in itertools.combinations([c[0] for c in mat.columns], 2)}
-        padj = holm({k_: v["p"] for k_, v in pairs.items()})
-        warn_if_underpowered(pairs, f"RQ3 pairwise ({rule})")
-        for (a, b), r in pairs.items():
-            lower = a if r["median"] < 0 else b if r["median"] > 0 else "neither"
-            print(f"    {a} vs {b}: median diff (a-b)={r['median']:+.3f} W={r['W']:.1f} p={r['p']:.4g} "
-                  f"p_holm={padj[(a, b)]:.4g} -> {verdict(padj[(a, b)], 'differ (lower loss: ' + lower + ')', 'no significant difference')} {r['note']}")
-            rows.append({"test": "RQ3 pairwise", "rule": rule, "protocol": a, "protocol_b": b, **r,
-                         "p_holm": padj[(a, b)], "decision": verdict(padj[(a, b)], "reject H0", "fail to reject H0")})
+        pairs, padj = pairwise(rows, rule, mat, "RQ3 pairwise")
         clear = all(
             not np.isnan(padj[pr]) and padj[pr] < alpha and (pairs[pr]["median"] < 0) == (pr[0] == best)
             for pr in pairs if best in pr)

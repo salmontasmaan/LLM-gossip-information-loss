@@ -1,12 +1,31 @@
 """analyze.py - descriptive final-round summary tables for the results CSV, per protocol type and merge rule.
 (The hypothesis tests are in hypothesis_tests.py.)
-Usage:  python analyze.py [--csv path]"""
+
+Tables written to results/:
+  summary_final_round.csv   median [95% bootstrap CI] of every metric, per protocol type and rule
+  loss_by_protocol.csv      median loss, rule x protocol type
+  means_final_round.csv     MEANS per protocol type and rule (loss, per-agent loss, consensus, ...) and page counts
+  final_round_per_page.csv  one row per page, protocol type and rule (seeds averaged)
+  loss_by_round.csv         mean and max loss and mean consensus per round (the trajectories in the paper's figure)
+  secondary_by_rule.csv     per rule: per-agent loss, hallucination raw and without prompt markers, coverage,
+                            note length, share of runs over the word budget, repairs per merge, notes with "CONFLICT"
+
+per-agent loss = 1 - anchor_recall (the loss of one agent's own note, averaged over agents);
+loss            = 1 - pool_anchor_recall (details that NO agent holds any more).
+Usage:  python analyze.py [--csv path] [--notes path]"""
 import argparse
+import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 import config
+from metrics import extract_anchors
+
+# words the llm_anchor prompt tells the model to write; the acronym pattern in metrics.py counts them as
+# hallucinated details, so hallucination is also reported without them
+PROMPT_MARKERS = {"CONFLICT", "NOTE"}
 
 # loss is the primary outcome; the rest are secondary metrics reported without further testing
 METRICS = ["loss", "hallucination", "anchor_recall", "coverage", "mean_best_sim", "consensus"]
@@ -23,6 +42,8 @@ def bootstrap_median_ci(x, n=5000, seed=0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", default=str(config.RESULTS_CSV))
+    ap.add_argument("--notes", default=None, help="final notes file (default: derived from --csv, "
+                                                    "falling back to the default results file's notes)")
     args = ap.parse_args()
     df = pd.read_csv(args.csv)
     if "variant" in df.columns:               # file from the earlier ring/fanout version
@@ -60,7 +81,90 @@ def main():
     pivot.to_csv(config.RESULTS_DIR / "loss_by_protocol.csv")
     print("\nMedian loss by rule (rows) and protocol type (columns):\n")
     print(pivot.round(3).to_string())
+    extra_descriptives(df, args)
     print(f"\nSaved tables to {config.RESULTS_DIR}")
+
+
+def find_notes(csv_path: str, notes_arg):
+    """Notes file saved by run_experiment.py next to the results CSV."""
+    if notes_arg:
+        return Path(notes_arg)
+    for p in (config.notes_path_for(csv_path), config.notes_path_for(config.RESULTS_CSV)):
+        if p.exists():
+            return p
+    return None
+
+
+def extra_descriptives(df: pd.DataFrame, args):
+    """Means, page counts, per-round trajectories and secondary measures (descriptive only, no tests)."""
+    out = config.RESULTS_DIR
+    eps = config.EPSILON
+    df = df.copy()
+    df["per_agent_loss"] = 1 - df["anchor_recall"]
+    last = df[df["round"] == df["round"].max()].copy()
+    cols = ["loss", "per_agent_loss", "consensus", "hallucination", "coverage", "n_words"]
+
+    # ---- one row per page (seeds averaged), with the page title if data/docs.json is available
+    per_page = last.groupby(["doc_id", "protocol", "rule"], as_index=False)[cols].mean()
+    if config.DOCS_PATH.exists():
+        titles = {d["id"]: d["title"] for d in json.loads(config.DOCS_PATH.read_text(encoding="utf-8"))}
+        per_page.insert(1, "title", per_page["doc_id"].map(titles))
+    per_page.to_csv(out / "final_round_per_page.csv", index=False)
+
+    # ---- means and page counts per protocol type and rule
+    rows = []
+    for (p, r), g in per_page.groupby(["protocol", "rule"]):
+        row = {"protocol": p, "rule": r, "n_pages": len(g)}
+        row.update({f"mean_{c}": g[c].mean() for c in cols})
+        row.update(pages_loss_above_eps=int((g["loss"] > eps).sum()), pages_loss_zero=int((g["loss"] == 0).sum()),
+                   max_loss=g["loss"].max())
+        rows.append(row)
+    means = pd.DataFrame(rows)
+    means["protocol"] = pd.Categorical(means["protocol"], config.PROTOCOLS)
+    means["rule"] = pd.Categorical(means["rule"], config.RULES)
+    means = means.sort_values(["rule", "protocol"])
+    means.to_csv(out / "means_final_round.csv", index=False)
+    print("\nFinal-round MEANS over pages (seeds averaged) and page counts:\n")
+    print(means.round(3).to_string(index=False))
+
+    # ---- loss and consensus by round (page means first, then mean / max over pages)
+    by_page_round = df.groupby(["doc_id", "protocol", "rule", "round"], as_index=False)[["loss", "consensus"]].mean()
+    by_round = by_page_round.groupby(["protocol", "rule", "round"]).agg(
+        mean_loss=("loss", "mean"), max_loss=("loss", "max"), mean_consensus=("consensus", "mean")).reset_index()
+    by_round.to_csv(out / "loss_by_round.csv", index=False)
+
+    # ---- secondary measures per rule: mean over pages, protocol types and seeds (final round)
+    last["over_budget"] = last["n_words"] > config.MAX_NOTE_WORDS        # mean final note longer than the word budget
+    last["repairs_per_merge"] = last["repairs"] / last["merges"]
+    notes_path = find_notes(args.csv, args.notes)
+    if notes_path is not None:
+        notes = pd.read_json(notes_path, lines=True)
+        if "protocol" not in notes.columns:
+            notes["protocol"] = config.BASELINE_PROTOCOL
+        notes = notes.drop_duplicates(["doc_id", "protocol", "rule", "seed", "agent"], keep="last")
+
+        def marker_share(note: str) -> float:
+            a = extract_anchors(note)
+            return len(a & PROMPT_MARKERS) / len(a) if a else 0.0
+
+        notes["marker_share"] = notes["note"].apply(marker_share)
+        notes["has_conflict"] = notes["note"].str.contains("CONFLICT")
+        per_run = notes.groupby(["doc_id", "protocol", "rule", "seed"], as_index=False)["marker_share"].mean()
+        last = last.merge(per_run, on=["doc_id", "protocol", "rule", "seed"], how="left")
+        # hallucination is a mean over agents of (invented / all anchors); subtracting the mean marker share
+        # leaves the mean share of invented anchors that are NOT prompt markers
+        last["hallucination_wo_markers"] = last["hallucination"] - last["marker_share"]
+        conflict = notes.groupby("rule")["has_conflict"].mean().rename("share_notes_with_CONFLICT")
+    else:
+        print("\n(no notes file found: hallucination without prompt markers is skipped)")
+        last["hallucination_wo_markers"] = np.nan
+        conflict = pd.Series(dtype=float, name="share_notes_with_CONFLICT")
+    sec = last.groupby("rule")[["per_agent_loss", "hallucination", "hallucination_wo_markers", "coverage",
+                                "n_words", "over_budget", "repairs_per_merge"]].mean()
+    sec = sec.join(conflict).reindex([r for r in config.RULES if r in sec.index])
+    sec.to_csv(out / "secondary_by_rule.csv")
+    print("\nSecondary measures per rule (mean over pages, protocol types and seeds, final round):\n")
+    print(sec.round(3).to_string())
 
 
 if __name__ == "__main__":
