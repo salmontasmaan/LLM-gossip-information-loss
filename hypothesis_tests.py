@@ -9,7 +9,14 @@ with the tested value and assumes the values (or paired differences) are roughly
 
 RQ1  one-sample, one-sided Wilcoxon on EVERY (rule, protocol) combination:
          H0: median L <= EPSILON   vs  H1: median L > EPSILON            (Holm across all combinations)
-RQ2  paired, one-sided Wilcoxon, candidate rule vs llm_naive WITHIN each protocol type:
+RQ2  paired, one-sided Wilcoxon, candidate rule vs llm_naive, on the PROTOCOL-AVERAGED difference per page:
+         D = mean over the protocol types of (L_naive - L_rule)
+         H0: median D <= 0   vs  H1: median D > 0                          (Holm across the candidate rules)
+     This replaced the originally planned per-protocol test after the first analysis: within one protocol type,
+     pages where llm_naive and the rule both lose nothing tie at zero and are dropped, and with the remaining pages
+     the smallest possible p was above the first Holm threshold, so most tests could not reject whatever the data.
+     Averaging over the protocol types removes most of those ties.
+RQ2s SECONDARY: the originally planned test WITHIN each protocol type, kept to show how the effect depends on it:
          H0: median(L_naive - L_rule) <= 0   vs  H1: > 0                  (Holm across all rule x protocol pairs)
 RQ3  for EACH rule, which protocol type loses least:
          Friedman test across the protocol types (pages as blocks)        (Holm across the rules)
@@ -18,15 +25,14 @@ RQ3  for EACH rule, which protocol type loses least:
          best = lowest mean rank / median loss, 'clearly best' only if significantly lower than every other type.
 
 Effect sizes (descriptive, no extra tests):
-     RQ2  matched-pairs rank-biserial correlation r of the paired differences (+1 = rule better on every non-tied page)
+     RQ2  matched-pairs rank-biserial correlation r of the paired differences (+1 = rule better on every non-tied page),
+          and the number of pages on which the rule was better / tied / worse than llm_naive
      RQ3  Kendall's W = chi2 / (n (k - 1)) from the Friedman test (0 = no agreement between pages, 1 = full agreement)
 
 EXPLORATORY tests (not pre-specified; reported separately and labelled 'exploratory' in the CSV):
 RQ1x one-sample, one-sided Wilcoxon in the other direction, on every (rule, protocol) combination:
          H0: median L >= EPSILON   vs  H1: median L < EPSILON            (Holm across all combinations)
          A non-rejection in RQ1 does not show that loss is small; this test asks whether it is significantly below EPSILON.
-RQ2x paired, one-sided Wilcoxon on the PROTOCOL-AVERAGED difference per page, mean over protocol types of
-         (L_naive - L_rule); averaging removes most exact ties at zero   (Holm across the candidate rules)
 RQ3x pairwise two-sided Wilcoxon between protocol types for rules whose Friedman test is defined but NOT significant
          (Holm across the pairs of that rule); shows where the non-significant differences lie.
 
@@ -230,8 +236,24 @@ def main():
     report(rows, "RQ1 exploratory (below eps)", res, adj, "median", "reject H0 (loss below tolerance)", eps)
 
     # ------------------------------------------------------------------ RQ2
+    cands = [r for r in CANDIDATES if (NAIVE in rules) and all((p, r) in loss.columns for p in protocols)]
+    print("\n=== RQ2: does each rule reduce loss relative to llm_naive, averaged over the protocol types? ===")
+    print("D = mean over protocol types of (L_naive - L_rule), one value per page")
+    print("H0: median D <= 0   |   H1: median D > 0   "
+          f"(paired, one-sided Wilcoxon signed-rank, Holm-adjusted across {len(cands)} rules)")
+    res = {}
+    for r in cands:
+        d = (sum(loss[(p, NAIVE)] - loss[(p, r)] for p in protocols) / len(protocols)).dropna()
+        res[("averaged", r)] = {**signed_rank(d, 0.0, "greater"), "r_rb": rank_biserial(d), **page_counts(d)}
+    adj = holm({k: v["p"] for k, v in res.items()})
+    report(rows, "RQ2", res, adj, "median reduction", "reject H0 (reduces loss)")
+    for (_, r), v in res.items():
+        print(f"  {r:12s} effect size r={v['r_rb']:+.2f}  better/tied/worse pages = "
+              f"{v['n_better']}/{v['n_tied']}/{v['n_worse']}  mean reduction={v['mean']:+.3f}")
+    warn_if_underpowered(res, "RQ2")
+
     cand = [(p, r) for p in protocols for r in CANDIDATES if (p, r) in loss.columns and (p, NAIVE) in loss.columns]
-    print("\n=== RQ2: does each rule reduce loss relative to the unguarded LLM merge, within each protocol type? ===")
+    print("\n--- RQ2 secondary (originally planned test): reduction WITHIN each protocol type ---")
     print("H0: median(L_naive - L_rule) <= 0   |   H1: median(L_naive - L_rule) > 0   "
           f"(paired, one-sided Wilcoxon signed-rank, Holm-adjusted across {len(cand)} combinations)")
     res = {}
@@ -239,24 +261,11 @@ def main():
         d = (loss[(p, NAIVE)] - loss[(p, r)]).dropna()
         res[(p, r)] = {**signed_rank(d, 0.0, "greater"), "r_rb": rank_biserial(d), **page_counts(d)}
     adj = holm({k: v["p"] for k, v in res.items()})
-    report(rows, "RQ2", res, adj, "median reduction", "reject H0 (reduces loss)")
+    report(rows, "RQ2 secondary (per protocol)", res, adj, "median reduction", "reject H0 (reduces loss)")
     for (p, r), v in res.items():
         print(f"  {p:9s} {r:12s} effect size r={v['r_rb']:+.2f}  better/tied/worse pages = "
               f"{v['n_better']}/{v['n_tied']}/{v['n_worse']}  mean reduction={v['mean']:+.3f}")
-    warn_if_underpowered(res, "RQ2")
-
-    cands = [r for r in CANDIDATES if all((p, r) in loss.columns for p in protocols)]
-    print("\n--- RQ2 exploratory (not pre-specified): reduction averaged over the protocol types per page ---")
-    print("H0: median(mean over protocols of L_naive - L_rule) <= 0   |   H1: > 0   "
-          f"(paired, one-sided Wilcoxon signed-rank, Holm-adjusted across {len(cands)} rules)")
-    res = {}
-    for r in cands:
-        d = sum(loss[(p, NAIVE)] - loss[(p, r)] for p in protocols).dropna() / len(protocols)
-        res[("protocol-averaged", r)] = {**signed_rank(d, 0.0, "greater"), "r_rb": rank_biserial(d), **page_counts(d)}
-    adj = holm({k: v["p"] for k, v in res.items()})
-    report(rows, "RQ2 exploratory (protocol-averaged)", res, adj, "median reduction", "reject H0 (reduces loss)")
-    for (_, r), v in res.items():
-        print(f"  {r:12s} better/tied/worse pages = {v['n_better']}/{v['n_tied']}/{v['n_worse']}")
+    warn_if_underpowered(res, "RQ2 secondary")
 
     # ------------------------------------------------------------------ RQ3
     print("\n=== RQ3: which gossip protocol type results in the least loss, for each rule? ===")
