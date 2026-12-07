@@ -8,7 +8,8 @@ DATA_DIR.mkdir(exist_ok=True)                 # create the folders if they don't
 RESULTS_DIR.mkdir(exist_ok=True)
 DOCS_PATH = DATA_DIR / "docs.json"            # output of scrape.py, input of run_experiment.py
 CACHE_PATH = DATA_DIR / "llm_cache.sqlite"    # disk cache so crashed runs can resume
-RESULTS_CSV = RESULTS_DIR / "gossip_results.csv"  # one row per (doc, rule, seed, round)
+RESULTS_CSV = RESULTS_DIR / "test.csv"       # one row per (doc, protocol, rule, seed, round); default input of every script
+RESULTS_NOTES = RESULTS_DIR / "gossip_results_notes.jsonl"  # agents' final notes for the runs in RESULTS_CSV
 
 # ---------------------------------------------------------------- scraping
 SEED_URLS = [                                 # GOV.UK pages that are number/date heavy (easy to verify)
@@ -40,7 +41,9 @@ REQUEST_DELAY_S = 1.5                         # pause between requests so we don
 MAX_DOC_WORDS = 350                           # truncate docs so one note fits a small model's context
 MIN_SENTENCES = 12                            # need enough sentences to split across agents
 MIN_ANCHORS = 6                               # need enough numbers/dates/acronyms to measure loss
-MIN_PAGES = 9                                 # fewest pages for the Holm-corrected Wilcoxon tests to be able to reject (see hypothesis_tests.py)
+MIN_PAGES = 9                                 # fewest pages for RQ1 (one-sample Wilcoxon, Holm across 15 tests) to be able to reject
+                                              # IF no page ties with the tested value (1/2^9 < 0.05/15); pages tied at zero are
+                                              # dropped, so tests where many pages lose nothing need more (see hypothesis_tests.py)
 
 # ------------------------------------------------------------------ ollama
 OLLAMA_HOST = "http://localhost:11434"        # default Ollama server address
@@ -78,6 +81,9 @@ JUDGE_NOTES_PER_RULE = 6       # notes sampled per merge rule (6 x 5 rules = 30 
 
 
 def notes_path_for(csv_path) -> Path:
-    """Final notes are saved next to the results CSV: gossip_results.csv -> gossip_results_notes.jsonl"""
+    """Notes file belonging to a results CSV. The default results file uses RESULTS_NOTES; any other CSV
+    gets its notes saved next to it: results/other.csv -> results/other_notes.jsonl"""
     p = Path(csv_path)
+    if p.resolve() == RESULTS_CSV.resolve():
+        return RESULTS_NOTES
     return p.with_name(p.stem + "_notes.jsonl")

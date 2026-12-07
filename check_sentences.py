@@ -2,7 +2,8 @@
 
 For a random sample of final notes (default 6 per merge rule), every sentence is judged against the ORIGINAL
 page by a fact-checking model, and also screened by code for numbers, months and acronyms that are not in the
-source ("invented anchors").
+source ("invented anchors"). This is the per-sentence version of the measure that analyze.py reports per note as
+"hallucination" (1 - anchor_precision): the share of a note's anchors that are not in the source.
 
 Verdicts from the judge:
   SUPPORTED     the source states or clearly implies the sentence
@@ -11,9 +12,10 @@ Verdicts from the judge:
 A sentence counts as FULLY CORRECT only if it is SUPPORTED and contains no invented anchor.
 
 This is descriptive: sentences within a note are not independent, so no significance tests are run here.
-Needs the notes saved by run_experiment.py (<results>_notes.jsonl) - runs made before that was added have none.
+Needs the notes saved by run_experiment.py (config.notes_path_for(<results csv>)) - runs made before that was added have none.
 
-Usage:  python check_sentences.py [--csv results/gossip_results.csv] [--per-rule 6] [--judge-model llama3.1:8b]"""
+Usage:  python check_sentences.py [--csv results/test.csv] [--per-rule 6] [--judge-model llama3.1:8b]
+        (the default --csv is config.RESULTS_CSV, whose notes are config.RESULTS_NOTES)"""
 import argparse
 import json
 import random

@@ -2,7 +2,8 @@
 
 Every rule is a pair (init_fn, merge_fn):
     init_fn(shard_sentences, ctx) -> initial note (str) for one agent
-    merge_fn(note_a, note_b, ctx) -> reconciled note (str) that BOTH peers adopt
+    merge_fn(note_a, note_b, ctx) -> reconciled note (str), adopted by the agent doing the merge
+                                     (both agents under push_pull, one agent under push and pull; see gossip.exchange)
 `ctx` carries the llm, seed, word budget and running counters."""
 import re
 
@@ -74,7 +75,7 @@ def init_claims(shard: list[str], ctx: dict) -> str:
 # -------------------------------------------------------------------- rules
 def merge_lww(a: str, b: str, ctx: dict) -> str:
     """Last-writer-wins: the peer's note overwrites ours. Classic distributed-systems baseline;
-    here it throws away one agent's knowledge every exchange (lower bound)."""
+    here it throws away one agent's knowledge every exchange (worst-case scenario)."""
     return b
 
 

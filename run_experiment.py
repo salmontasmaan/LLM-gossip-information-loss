@@ -1,7 +1,8 @@
 """run_experiment.py - run every (document x protocol x rule x seed) gossip simulation and append results
 to a CSV (and the agents' final notes to a notes file). Resumable: finished combinations are skipped on re-run.
 Usage:  python run_experiment.py                                   (all three protocol types, all rules)
-        python run_experiment.py --protocols push pull --rules lww llm_naive --out results/test.csv"""
+        python run_experiment.py --protocols push pull --rules lww llm_naive --out results/subset.csv
+        (without --out, results are appended to config.RESULTS_CSV and the notes to config.RESULTS_NOTES)"""
 import argparse
 import json
 import os

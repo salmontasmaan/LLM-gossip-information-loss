@@ -8,7 +8,8 @@ Tables written to results/:
   final_round_per_page.csv  one row per page, protocol type and rule (seeds averaged)
   loss_by_round.csv         mean and max loss and mean consensus per round (the trajectories in the paper's figure)
   secondary_by_rule.csv     per rule: per-agent loss, hallucination raw and without prompt markers, coverage,
-                            note length, share of runs over the word budget, repairs per merge, notes with "CONFLICT"
+                            note length, share of runs over the word budget, repairs per merge, and the share of
+                            notes containing each prompt marker ("CONFLICT", "NOTE")
 
 per-agent loss = 1 - anchor_recall (the loss of one agent's own note, averaged over agents);
 loss            = 1 - pool_anchor_recall (details that NO agent holds any more).
@@ -23,8 +24,12 @@ import pandas as pd
 import config
 from metrics import extract_anchors
 
-# words the llm_anchor prompt tells the model to write; the acronym pattern in metrics.py counts them as
-# hallucinated details, so hallucination is also reported without them
+# words that come from the merge prompts, not from the source page; the acronym pattern in metrics.py counts them
+# as hallucinated details, so hallucination is also reported without them:
+#   CONFLICT - the llm_anchor prompt (SYS_ANCHOR in merge_rules.py, also used by llm_repair) asks the model to mark
+#              contradictions with it
+#   NOTE     - every LLM merge prompt labels its inputs "NOTE A:" and "NOTE B:" (_user_prompt in merge_rules.py),
+#              and the model sometimes copies these labels into the merged note
 PROMPT_MARKERS = {"CONFLICT", "NOTE"}
 
 # loss is the primary outcome; the rest are secondary metrics reported without further testing
@@ -42,8 +47,7 @@ def bootstrap_median_ci(x, n=5000, seed=0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", default=str(config.RESULTS_CSV))
-    ap.add_argument("--notes", default=None, help="final notes file (default: derived from --csv, "
-                                                    "falling back to the default results file's notes)")
+    ap.add_argument("--notes", default=None, help="final notes file (default: config.notes_path_for(--csv))")
     args = ap.parse_args()
     df = pd.read_csv(args.csv)
     if "variant" in df.columns:               # file from the earlier ring/fanout version
@@ -86,13 +90,9 @@ def main():
 
 
 def find_notes(csv_path: str, notes_arg):
-    """Notes file saved by run_experiment.py next to the results CSV."""
-    if notes_arg:
-        return Path(notes_arg)
-    for p in (config.notes_path_for(csv_path), config.notes_path_for(config.RESULTS_CSV)):
-        if p.exists():
-            return p
-    return None
+    """Notes file saved by run_experiment.py for the results CSV (config.notes_path_for), or the one given."""
+    p = Path(notes_arg) if notes_arg else config.notes_path_for(csv_path)
+    return p if p.exists() else None
 
 
 def extra_descriptives(df: pd.DataFrame, args):
@@ -148,20 +148,21 @@ def extra_descriptives(df: pd.DataFrame, args):
             return len(a & PROMPT_MARKERS) / len(a) if a else 0.0
 
         notes["marker_share"] = notes["note"].apply(marker_share)
-        notes["has_conflict"] = notes["note"].str.contains("CONFLICT")
+        for m in sorted(PROMPT_MARKERS):                  # share of notes in which the acronym pattern finds the marker
+            notes[f"share_notes_with_{m}"] = notes["note"].apply(lambda s, m=m: m in extract_anchors(s))
         per_run = notes.groupby(["doc_id", "protocol", "rule", "seed"], as_index=False)["marker_share"].mean()
         last = last.merge(per_run, on=["doc_id", "protocol", "rule", "seed"], how="left")
         # hallucination is a mean over agents of (invented / all anchors); subtracting the mean marker share
         # leaves the mean share of invented anchors that are NOT prompt markers
         last["hallucination_wo_markers"] = last["hallucination"] - last["marker_share"]
-        conflict = notes.groupby("rule")["has_conflict"].mean().rename("share_notes_with_CONFLICT")
+        markers = notes.groupby("rule")[[f"share_notes_with_{m}" for m in sorted(PROMPT_MARKERS)]].mean()
     else:
         print("\n(no notes file found: hallucination without prompt markers is skipped)")
         last["hallucination_wo_markers"] = np.nan
-        conflict = pd.Series(dtype=float, name="share_notes_with_CONFLICT")
+        markers = pd.DataFrame(columns=[f"share_notes_with_{m}" for m in sorted(PROMPT_MARKERS)], dtype=float)
     sec = last.groupby("rule")[["per_agent_loss", "hallucination", "hallucination_wo_markers", "coverage",
                                 "n_words", "over_budget", "repairs_per_merge"]].mean()
-    sec = sec.join(conflict).reindex([r for r in config.RULES if r in sec.index])
+    sec = sec.join(markers).reindex([r for r in config.RULES if r in sec.index])
     sec.to_csv(out / "secondary_by_rule.csv")
     print("\nSecondary measures per rule (mean over pages, protocol types and seeds, final round):\n")
     print(sec.round(3).to_string())

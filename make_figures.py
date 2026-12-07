@@ -1,14 +1,15 @@
-"""make_figures.py - the three figures used in the IEEE paper, drawn from the results CSV.
+"""make_figures.py - the four figures used in the IEEE paper.
 
-Fig. 1  fig2_loss_by_round.png      mean network-level loss by gossip round, one panel per protocol type
-Fig. 2  fig3_final_loss_per_page.png final-round loss per page for every rule and protocol type (medians marked)
-Fig. 3  fig4_consensus_vs_loss.png   final-round consensus between agents vs loss
+Fig. 1  fig1_simulation_flow.png      flow of one gossip run (diagram; its numbers are read from config.py)
+Fig. 2  fig2_loss_by_round.png        mean loss L by gossip round, one panel per protocol type
+Fig. 3  fig3_final_loss_per_page.png  final-round loss L per page for every rule and protocol type (medians marked)
+Fig. 4  fig4_consensus_vs_loss.png    final-round consensus between agents vs loss L
 
 Loss L = 1 - pool_anchor_recall (share of the page's details that no agent holds any more).
 Seeds are averaged first, so every point is one page.
 
-Usage:  python make_figures.py                      (reads results/test.csv, writes to results/figures/)
-        python make_figures.py --csv results/gossip_results.csv --out results/figures
+Usage:  python make_figures.py                      (reads config.RESULTS_CSV, writes to results/figures/)
+        python make_figures.py --csv results/other.csv --out results/figures
 """
 import argparse
 from pathlib import Path
@@ -22,8 +23,8 @@ import pandas as pd
 
 import config
 
-RULES = ["lww", "llm_naive", "llm_anchor", "llm_repair", "claim_union"]
-PROTOCOLS = ["push_pull", "push", "pull"]
+RULES = config.RULES
+PROTOCOLS = config.PROTOCOLS
 COLORS = {"lww": "#257de0", "llm_naive": "#f47230", "llm_anchor": "#00b894",
           "llm_repair": "#f2a600", "claim_union": "#ee7fac"}       # one fixed colour per rule
 MARKERS = {"lww": "o", "llm_naive": "s", "llm_anchor": "^", "llm_repair": "D", "claim_union": "v"}
@@ -49,7 +50,9 @@ def load(csv_path: str) -> pd.DataFrame:
 
 
 def fig1_simulation_flow(out: Path):
-    """Flow of one gossip run: page -> slices -> 6 rounds of contacts and merges -> scores -> tests."""
+    """Flow of one gossip run: page -> slices -> rounds of contacts and merges -> scores -> tests.
+    Every number in the diagram is read from config.py."""
+    n, rounds, seeds = config.N_AGENTS, config.N_ROUNDS, len(config.SEEDS)
     fig = plt.figure(figsize=(3.45, 4.78))
     ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 100); ax.set_ylim(0, 139); ax.axis("off")
     EDGE, FILL, MERGE, END, LOOP, INNER = "#333333", "#eef4fc", "#fff1e6", "#f0f0f0", "#1b64be", "#5a9be8"
@@ -68,9 +71,10 @@ def fig1_simulation_flow(out: Path):
         ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2), arrowstyle="-|>", mutation_scale=7, lw=0.8,
                                      color=color, shrinkA=0, shrinkB=0))
 
-    box(126.5, 11, "1. Source page (GOV.UK)", ["≤ 350 words, ≥ 12 sentences, ≥ 6 details"])
+    box(126.5, 11, "1. Source page (GOV.UK)", [f"≤ {config.MAX_DOC_WORDS} words, ≥ {config.MIN_SENTENCES} sentences, "
+                                               f"≥ {config.MIN_ANCHORS} details"])
     arrow(CX, 126.5, CX, 122.5)
-    box(111.5, 11, "2. Split the page into 5 slices", ["each agent starts with about 1/5 of the page"])
+    box(111.5, 11, f"2. Split the page into {n} slices", [f"each agent starts with about 1/{n} of the page"])
     arrow(CX, 111.5, CX, 107.5)
     box(100, 7.5, "3. Score all notes (round 0)")
     arrow(CX, 100, CX, 95.5)
@@ -78,7 +82,7 @@ def fig1_simulation_flow(out: Path):
     # outer loop: rounds
     ax.add_patch(FancyBboxPatch((3, 30), 94, 65.5, boxstyle="round,pad=0,rounding_size=2", fc="none",
                                 ec=LOOP, lw=0.9, ls=(0, (4, 2))))
-    ax.text(6, 92, "Repeat for rounds 1 to 6", color=LOOP, fontsize=7, fontweight="bold", va="center")
+    ax.text(6, 92, f"Repeat for rounds 1 to {rounds}", color=LOOP, fontsize=7, fontweight="bold", va="center")
     box(81, 7.5, "4. Shuffle the order of the agents")
     arrow(CX, 81, CX, 76.5)
     # inner loop: contacts
@@ -102,7 +106,7 @@ def fig1_simulation_flow(out: Path):
     box(11, 15, "8. Save final notes and metrics", ["loss L, per-agent loss, hallucination,",
                                                    "coverage, note length, consensus"])
     arrow(CX, 11, CX, 8.5)
-    box(1, 7.5, "9. Average 2 seeds → tests for RQ1–RQ3", fill=END)
+    box(1, 7.5, f"9. Average {seeds} seeds → tests for RQ1–RQ3", fill=END)
     fig.savefig(out / "fig1_simulation_flow.png", dpi=300); plt.close(fig)
 
 
@@ -164,7 +168,7 @@ def fig4_consensus_vs_loss(last: pd.DataFrame, out: Path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--csv", default=str(config.RESULTS_DIR / "test.csv"))
+    ap.add_argument("--csv", default=str(config.RESULTS_CSV))
     ap.add_argument("--out", default=str(config.RESULTS_DIR / "figures"))
     args = ap.parse_args()
     out = Path(args.out)

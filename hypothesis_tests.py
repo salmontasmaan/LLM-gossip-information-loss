@@ -19,7 +19,8 @@ RQ2  paired, one-sided Wilcoxon, candidate rule vs llm_naive, on the PROTOCOL-AV
 RQ2s SECONDARY: the originally planned test WITHIN each protocol type, kept to show how the effect depends on it:
          H0: median(L_naive - L_rule) <= 0   vs  H1: > 0                  (Holm across all rule x protocol pairs)
 RQ3  for EACH rule, which protocol type loses least:
-         Friedman test across the protocol types (pages as blocks)        (Holm across the rules)
+         Friedman test across the protocol types (pages as blocks)        (Holm across the rules for which it is defined;
+                                                                           undefined when a rule loses the same on every page)
          H0: loss is the same under every protocol type   vs  H1: it differs under at least one
          if significant: pairwise two-sided Wilcoxon between protocol types (Holm across the pairs);
          best = lowest mean rank / median loss, 'clearly best' only if significantly lower than every other type.
@@ -47,8 +48,8 @@ from scipy.stats import friedmanchisquare, rankdata, wilcoxon
 
 import config
 
-NAIVE = "llm_naive"                                        # the unguarded LLM merge = reference condition
-CANDIDATES = ["llm_anchor", "llm_repair", "claim_union"]   # rules claimed to reduce loss (lww is a floor, not a candidate)
+NAIVE = "llm_naive"                                        # reference condition for RQ2
+CANDIDATES = ["llm_anchor", "llm_repair", "claim_union"]   # rules claimed to reduce loss (lww is the worst-case scenario, not a candidate)
 
 
 def holm(pvals: dict) -> dict:
@@ -121,12 +122,19 @@ def verdict(p: float, reject_text: str, keep_text: str) -> str:
 
 
 def warn_if_underpowered(results: dict, label: str):
-    """Holm needs the smallest p <= alpha/m for ANY rejection; a signed-rank test with n pages cannot go below min_p."""
-    m = sum(not np.isnan(r["p"]) for r in results.values())
-    best = min((r["min_p"] for r in results.values() if not np.isnan(r["min_p"])), default=np.nan)
-    if m and not np.isnan(best) and best > config.ALPHA / m:
-        print(f"  ! {label}: with this many pages the smallest possible p ({best:.4f}) is above alpha/m "
-              f"({config.ALPHA / m:.4f}); no test can be rejected after Holm correction. Add more pages.")
+    """List the tests that can NEVER be rejected in this family, whatever the data.
+    A signed-rank test with n_used non-tied pages cannot give a p below min_p. Holm is monotone (a smaller p never
+    stops another test from being rejected), so the best case for every test is all tests at their min_p at once:
+    a test that Holm does not reject even then can never be rejected. The tests' actual p-values are not used."""
+    best_case = {k: r["min_p"] for k, r in results.items() if not np.isnan(r["p"])}
+    if not best_case:
+        return
+    adj = holm(best_case)
+    capped = [k for k, p in adj.items() if p >= config.ALPHA]
+    if capped:
+        names = ", ".join("/".join(str(x) for x in k) for k in capped)
+        print(f"  ! {label}: {len(capped)} of {len(best_case)} test(s) can never be rejected after Holm correction, "
+              f"even if every test reached its smallest possible p (too few non-tied pages): {names}. Add more pages.")
 
 
 def load_loss(csv_path: str, rnd) -> tuple[pd.DataFrame, int]:

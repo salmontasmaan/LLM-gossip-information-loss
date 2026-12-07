@@ -35,7 +35,7 @@ def _normalise(arr: np.ndarray) -> np.ndarray:
 
 class OllamaLLM:
     def __init__(self):
-        import ollama                         # imported here so --mock works without the package
+        import ollama                         # imported here so other scripts can import Cache without the package
         self.client = ollama.Client(host=config.OLLAMA_HOST)
         self.cache = Cache(config.CACHE_PATH)
         self.calls = 0                        # counts real (non-cached) generations
