@@ -1,10 +1,3 @@
-"""merge_rules.py - the reconciliation rules under comparison.
-
-Every rule is a pair (init_fn, merge_fn):
-    init_fn(shard_sentences, ctx) -> initial note (str) for one agent
-    merge_fn(note_a, note_b, ctx) -> reconciled note (str), adopted by the agent doing the merge
-                                     (both agents under push_pull, one agent under push and pull; see gossip.exchange)
-`ctx` carries the llm, seed, word budget and running counters."""
 import re
 
 import config

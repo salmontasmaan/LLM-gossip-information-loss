@@ -1,8 +1,5 @@
-"""scrape.py - download GOV.UK pages with requests + BeautifulSoup and turn them into clean
-sentence lists.
-Usage:  python scrape.py            keep pages already in data/docs.json, download only URLs not saved yet
-        python scrape.py --refresh  re-download everything (ids are renumbered, so start a fresh results file)
-GOV.UK content is published under the Open Government Licence v3.0."""
+#Usage:  python scrape.py            keep pages already in data/docs.json, download only URLs not saved yet
+
 import argparse
 import json
 import re

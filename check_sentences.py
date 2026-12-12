@@ -1,21 +1,5 @@
-"""check_sentences.py - check whether the sentences in the agents' final notes are correct.
+#Usage:  python check_sentences.py [--csv results/test.csv] [--per-rule 6] [--judge-model llama3.1:8b] (the default --csv is config.RESULTS_CSV, whose notes are config.RESULTS_NOTES)
 
-For a random sample of final notes (default 6 per merge rule), every sentence is judged against the ORIGINAL
-page by a fact-checking model, and also screened by code for numbers, months and acronyms that are not in the
-source ("invented anchors"). This is the per-sentence version of the measure that analyze.py reports per note as
-"hallucination" (1 - anchor_precision): the share of a note's anchors that are not in the source.
-
-Verdicts from the judge:
-  SUPPORTED     the source states or clearly implies the sentence
-  CONTRADICTED  the source says something different (another number, date or condition)
-  UNSUPPORTED   the source does not say it (neither confirms nor contradicts)
-A sentence counts as FULLY CORRECT only if it is SUPPORTED and contains no invented anchor.
-
-This is descriptive: sentences within a note are not independent, so no significance tests are run here.
-Needs the notes saved by run_experiment.py (config.notes_path_for(<results csv>)) - runs made before that was added have none.
-
-Usage:  python check_sentences.py [--csv results/test.csv] [--per-rule 6] [--judge-model llama3.1:8b]
-        (the default --csv is config.RESULTS_CSV, whose notes are config.RESULTS_NOTES)"""
 import argparse
 import json
 import random
@@ -25,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 import config
-from llm import Cache, _key                       # reuse the project's sqlite cache and key helper
+from llm import Cache, _key                       
 from metrics import extract_anchors, split_sentences
 
 LABELS = ["SUPPORTED", "CONTRADICTED", "UNSUPPORTED"]
@@ -45,7 +29,7 @@ SYSTEM = (
 def parse_verdict(text: str) -> tuple[str, str]:
     """Turn the judge's reply into (label, reason). Unreadable replies become UNPARSED so they are counted, not hidden."""
     first, _, rest = text.strip().partition("\n")
-    m = _LABEL_RE.search(first) or _LABEL_RE.search(text)    # prefer the first line, fall back to the whole reply
+    m = _LABEL_RE.search(first) or _LABEL_RE.search(text)   
     label = m.group(1).upper() if m else "UNPARSED"
     return label, (rest.strip() or first.strip())[:200]
 
@@ -54,19 +38,19 @@ class OllamaJudge:
     """Fact-checker backed by a local Ollama model, with the same disk cache as the rest of the project."""
 
     def __init__(self, model: str):
-        import ollama                              # imported here so the module can be tested without Ollama
+        import ollama                              
         self.client = ollama.Client(host=config.OLLAMA_HOST)
         self.model = model
         self.cache = Cache(config.CACHE_PATH)
 
     def judge(self, source: str, sentence: str) -> tuple[str, str]:
         user = f"SOURCE:\n{source}\n\nSTATEMENT:\n{sentence}"
-        key = _key("judge", self.model, SYSTEM, user)          # includes the model, so different judges never mix
+        key = _key("judge", self.model, SYSTEM, user)          
         reply = self.cache.get(key)
         if reply is None:
             resp = self.client.chat(model=self.model,
                                     messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
-                                    options={"temperature": 0, "seed": 0, "num_predict": 80})   # deterministic, short
+                                    options={"temperature": 0, "seed": 0, "num_predict": 80})   
             reply = resp["message"]["content"].strip()
             self.cache.set(key, reply)
         return parse_verdict(reply)
@@ -74,9 +58,9 @@ class OllamaJudge:
 
 def select_notes(notes: pd.DataFrame, per_rule: int, seed: int) -> pd.DataFrame:
     """Random sample of runs per rule; one note (agent 0) per run. Agents converge on similar notes anyway."""
-    if "protocol" not in notes.columns:           # notes from the single-protocol version = baseline runs
+    if "protocol" not in notes.columns:           
         notes["protocol"] = config.BASELINE_PROTOCOL
-    notes = notes.drop_duplicates(["doc_id", "protocol", "rule", "seed", "agent"], keep="last")   # a crashed run may have been logged twice
+    notes = notes.drop_duplicates(["doc_id", "protocol", "rule", "seed", "agent"], keep="last")   
     runs = notes[notes.agent == 0]
     rng = random.Random(seed)
     parts = []

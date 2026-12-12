@@ -1,5 +1,3 @@
-"""gossip.py - gossip simulation over a fully connected network of LLM agents.
-Three protocol types (exchange styles) are supported: push_pull (baseline), push and pull."""
 import random
 import numpy as np
 
