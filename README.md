@@ -37,6 +37,6 @@ Every script reads `config.RESULTS_CSV` by default; pass `--csv <file>` to use a
 - `gossip.py` – one gossip run over a fully connected network
 - `run_experiment.py` – every (page × protocol × rule × seed) run
 - `analyze.py` – descriptive tables
-- `hypothesis_tests.py` – tests for RQ1–RQ3 (and the secondary and exploratory analyses)
+- `hypothesis_tests.py` – tests for RQ1–RQ3 (and the exploratory analyses)
 - `check_sentences.py` – sentence-level fact check of a sample of final notes
 - `make_figures.py` – the paper's figures

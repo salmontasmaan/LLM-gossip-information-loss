@@ -1,5 +1,43 @@
-#Usage:  python hypothesis_tests.py [--csv path] [--round N]
+"""hypothesis_tests.py - hypothesis tests for RQ1, RQ2 and RQ3 across the three gossip protocol types.
 
+Loss L = 1 - pool_anchor_recall at the final round: the share of the source's verifiable details
+(numbers, months, acronyms) that NO agent holds any more. Unit of analysis = one GOV.UK page
+(seeds are averaged first), so each test sees one independent value per page.
+
+All tests are rank-based, so none needs normality. The Wilcoxon signed-rank test drops pages that tie exactly
+with the tested value and assumes the values (or paired differences) are roughly symmetric around their median.
+
+RQ1  one-sample, one-sided Wilcoxon on EVERY (rule, protocol) combination:
+         H0: median L <= EPSILON   vs  H1: median L > EPSILON            (Holm across all combinations)
+RQ2  paired, one-sided Wilcoxon, candidate rule vs llm_naive, on the PROTOCOL-AVERAGED difference per page:
+         D = mean over the protocol types of (L_naive - L_rule)
+         H0: median D <= 0   vs  H1: median D > 0                          (Holm across the candidate rules)
+     This replaced the originally planned per-protocol test after the first analysis: within one protocol type,
+     pages where llm_naive and the rule both lose nothing tie at zero and are dropped, and with the remaining pages
+     the smallest possible p was above the first Holm threshold, so most tests could not reject whatever the data.
+     Averaging over the protocol types removes most of those ties.
+RQ2s SECONDARY: the originally planned test WITHIN each protocol type, kept to show how the effect depends on it:
+         H0: median(L_naive - L_rule) <= 0   vs  H1: > 0                  (Holm across all rule x protocol pairs)
+RQ3  for EACH rule, which protocol type loses least:
+         Friedman test across the protocol types (pages as blocks)        (Holm across the rules for which it is defined;
+                                                                           undefined when a rule loses the same on every page)
+         H0: loss is the same under every protocol type   vs  H1: it differs under at least one
+         if significant: pairwise two-sided Wilcoxon between protocol types (Holm across the pairs);
+         best = lowest mean rank / median loss, 'clearly best' only if significantly lower than every other type.
+
+Effect sizes (descriptive, no extra tests):
+     RQ2  matched-pairs rank-biserial correlation r of the paired differences (+1 = rule better on every non-tied page),
+          and the number of pages on which the rule was better / tied / worse than llm_naive
+     RQ3  Kendall's W = chi2 / (n (k - 1)) from the Friedman test (0 = no agreement between pages, 1 = full agreement)
+
+EXPLORATORY tests (not pre-specified; reported separately and labelled 'exploratory' in the CSV):
+RQ1x one-sample, one-sided Wilcoxon in the other direction, on every (rule, protocol) combination:
+         H0: median L >= EPSILON   vs  H1: median L < EPSILON            (Holm across all combinations)
+         A non-rejection in RQ1 does not show that loss is small; this test asks whether it is significantly below EPSILON.
+RQ3x pairwise two-sided Wilcoxon between protocol types for rules whose Friedman test is defined but NOT significant
+         (Holm across the pairs of that rule); shows where the non-significant differences lie.
+
+Usage:  python hypothesis_tests.py [--csv path] [--round N]"""
 import argparse
 import itertools
 import warnings
