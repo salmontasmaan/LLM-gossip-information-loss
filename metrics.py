@@ -1,5 +1,3 @@
-"""metrics.py - text utilities and the integrity metrics used to score an agent's note
-against the ground-truth source document."""
 import re                                     # regular expressions for anchor extraction
 import numpy as np                            # vector maths for embeddings
 

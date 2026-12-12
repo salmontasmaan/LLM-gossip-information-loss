@@ -1,16 +1,5 @@
-"""make_figures.py - the four figures used in the IEEE paper.
+#Usage:  python make_figures.py (reads config.RESULTS_CSV, writes to results/figures/)
 
-Fig. 1  fig1_simulation_flow.png      flow of one gossip run (diagram; its numbers are read from config.py)
-Fig. 2  fig2_loss_by_round.png        mean loss L by gossip round, one panel per protocol type
-Fig. 3  fig3_final_loss_per_page.png  final-round loss L per page for every rule and protocol type (medians marked)
-Fig. 4  fig4_consensus_vs_loss.png    final-round consensus between agents vs loss L
-
-Loss L = 1 - pool_anchor_recall (share of the page's details that no agent holds any more).
-Seeds are averaged first, so every point is one page.
-
-Usage:  python make_figures.py                      (reads config.RESULTS_CSV, writes to results/figures/)
-        python make_figures.py --csv results/other.csv --out results/figures
-"""
 import argparse
 from pathlib import Path
 

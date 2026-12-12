@@ -1,4 +1,3 @@
-"""llm.py - thin wrapper around Ollama (chat + embeddings) with a persistent cache."""
 import hashlib                                # stable hashing for cache keys
 import json
 import sqlite3                                # stdlib key-value store, no extra install

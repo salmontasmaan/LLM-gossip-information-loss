@@ -1,19 +1,5 @@
-"""analyze.py - descriptive final-round summary tables for the results CSV, per protocol type and merge rule.
-(The hypothesis tests are in hypothesis_tests.py.)
+#Usage:  python analyze.py [--csv path] [--notes path]
 
-Tables written to results/:
-  summary_final_round.csv   median [95% bootstrap CI] of every metric, per protocol type and rule
-  loss_by_protocol.csv      median loss, rule x protocol type
-  means_final_round.csv     MEANS per protocol type and rule (loss, per-agent loss, consensus, ...) and page counts
-  final_round_per_page.csv  one row per page, protocol type and rule (seeds averaged)
-  loss_by_round.csv         mean and max loss and mean consensus per round (the trajectories in the paper's figure)
-  secondary_by_rule.csv     per rule: per-agent loss, hallucination raw and without prompt markers, coverage,
-                            note length, share of runs over the word budget, repairs per merge, and the share of
-                            notes containing each prompt marker ("CONFLICT", "NOTE")
-
-per-agent loss = 1 - anchor_recall (the loss of one agent's own note, averaged over agents);
-loss            = 1 - pool_anchor_recall (details that NO agent holds any more).
-Usage:  python analyze.py [--csv path] [--notes path]"""
 import argparse
 import json
 from pathlib import Path
